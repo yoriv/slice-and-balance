@@ -1,0 +1,2343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Slice &amp; Balance</title>
+  <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+  <style>
+    :root {
+      --bg-top: #FBF9F4;
+      --bg-bottom: #EFE9DD;
+      --surface: rgba(255, 255, 255, 0.92);
+      --ink: #181B24;
+      --muted: #5F6675;
+      --border: rgba(24, 27, 36, 0.10);
+      --coral: #FF4F5E;
+      --teal: #0FA697;
+      --amber: #F59E0B;
+      --gold: #EAB308;
+      --indigo: #4F46E5;
+      --shadow: 0 14px 36px rgba(24, 27, 36, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    /* Top HUD */
+    .hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 16px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 4px 18px rgba(24, 27, 36, 0.05);
+      z-index: 10;
+      flex-shrink: 0;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+    }
+
+    .brand-gem {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: linear-gradient(135deg, #FF6B78 0%, #FF4F5E 50%, #F59E0B 100%);
+      transform: rotate(45deg);
+      display: inline-block;
+      box-shadow: 0 3px 10px rgba(255, 79, 94, 0.4);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .brand-gem::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border-radius: 3px;
+      border-top: 2px solid rgba(255, 255, 255, 0.7);
+      border-left: 2px solid rgba(255, 255, 255, 0.4);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(24, 27, 36, 0.04);
+    }
+
+    .pill .label {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .pill.target {
+      background: linear-gradient(135deg, #1E2430 0%, #11151E 100%);
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 4px 14px rgba(24, 27, 36, 0.22);
+      padding: 6px 14px;
+    }
+
+    .pill.target .label {
+      color: #9CA6BA;
+    }
+
+    .pill.target #targetVal {
+      color: #FDE047;
+      font-size: 14px;
+      letter-spacing: 0.02em;
+    }
+
+    .pill.streak {
+      color: #B45309;
+      border-color: rgba(245, 158, 11, 0.45);
+      background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+      animation: streakPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes streakPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(24, 27, 36, 0.05);
+      transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2), background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: #FFFFFF;
+      transform: translateY(-1px);
+      box-shadow: 0 5px 12px rgba(24, 27, 36, 0.09);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .icon-btn.active {
+      background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+      color: #FFFFFF;
+      border-color: transparent;
+      box-shadow: 0 4px 14px rgba(79, 70, 229, 0.38);
+    }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Bottom Action Bar */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      z-index: 10;
+      flex-shrink: 0;
+      min-height: 62px;
+    }
+
+    .instruction {
+      font-size: 13.5px;
+      color: var(--muted);
+      font-weight: 500;
+      text-align: center;
+    }
+
+    .instruction strong {
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .action-btn {
+      padding: 10px 22px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      letter-spacing: -0.01em;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.16s ease, filter 0.15s ease;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.04);
+    }
+
+    .action-btn:active {
+      transform: scale(0.95) translateY(0);
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, #FF5F6D 0%, #FF416C 55%, #F59E0B 100%);
+      color: #FFFFFF;
+      box-shadow: 0 8px 20px rgba(255, 65, 108, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      padding: 12px 30px;
+      font-size: 15px;
+    }
+
+    .action-btn.teal {
+      background: linear-gradient(135deg, #14B8A6 0%, #0D9488 100%);
+      color: #FFFFFF;
+      box-shadow: 0 6px 18px rgba(13, 148, 136, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+
+    .action-btn.secondary {
+      background: #FFFFFF;
+      color: var(--ink);
+      border-color: var(--border);
+      box-shadow: 0 3px 10px rgba(24, 27, 36, 0.06);
+    }
+
+    /* Result Toast Floating Badge */
+    .result-banner {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-22px) scale(0.92);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(24, 27, 36, 0.1);
+      border-radius: 16px;
+      padding: 10px 20px;
+      box-shadow: 0 12px 30px rgba(24, 27, 36, 0.14);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 1.15, 0.35, 1);
+      z-index: 20;
+      white-space: nowrap;
+    }
+
+    .result-banner.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .result-grade {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+    }
+
+    .result-meta {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    /* Start / Complete Modal */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(245, 241, 232, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 26px;
+      padding: 32px 28px 28px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 24px 60px rgba(24, 27, 36, 0.14), 0 1px 0 rgba(255, 255, 255, 1) inset;
+      text-align: center;
+      animation: cardFloatIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    @keyframes cardFloatIn {
+      from { transform: translateY(16px) scale(0.96); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .hero-icon {
+      width: 74px;
+      height: 74px;
+      margin: 0 auto 14px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hero-icon svg {
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 10px 18px rgba(255, 79, 94, 0.28));
+      animation: heroBob 3s ease-in-out infinite;
+    }
+
+    @keyframes heroBob {
+      0%, 100% { transform: translateY(0) rotate(-2deg); }
+      50% { transform: translateY(-5px) rotate(2deg); }
+    }
+
+    .card h1 {
+      font-size: 31px;
+      font-weight: 900;
+      letter-spacing: -0.035em;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #181B24 20%, #4F46E5 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .card p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+      margin-bottom: 22px;
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .stat-box {
+      background: linear-gradient(180deg, #F8F6F1 0%, #EFEBE2 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 6px;
+    }
+
+    .stat-box.gold {
+      background: linear-gradient(180deg, #FEF9C3 0%, #FEF08A 100%);
+      border-color: rgba(234, 179, 8, 0.4);
+    }
+
+    .stat-box.teal {
+      background: linear-gradient(180deg, #CCFBF1 0%, #99F6E4 100%);
+      border-color: rgba(20, 184, 166, 0.35);
+    }
+
+    .stat-val {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--ink);
+    }
+
+    .stat-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-top: 2px;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 620px) {
+      .hud {
+        padding: 9px 10px;
+        gap: 6px;
+      }
+      .brand-text {
+        display: none;
+      }
+      .pill {
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+      .pill .label {
+        display: none;
+      }
+      .footer {
+        padding: 10px 12px;
+      }
+      .result-banner {
+        top: 10px;
+        padding: 8px 14px;
+      }
+    }
+  
+    /* Poki Ad Placeholder Overlay */
+    .ad-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 18, 25, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 60;
+      transition: opacity 0.2s ease;
+    }
+
+    .ad-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .ad-box {
+      width: 100%;
+      max-width: 440px;
+      background: #1A1F2B;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 22px;
+      padding: 24px 22px;
+      color: #FFFFFF;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .ad-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(253, 224, 71, 0.15);
+      color: #FDE047;
+      border: 1px solid rgba(253, 224, 71, 0.35);
+      margin-bottom: 14px;
+    }
+
+    .ad-badge.rewarded {
+      background: rgba(20, 184, 166, 0.18);
+      color: #5EEAD4;
+      border-color: rgba(94, 234, 212, 0.35);
+    }
+
+    .ad-slot {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #242B3B 0%, #141923 100%);
+      border: 2px dashed rgba(255, 255, 255, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      padding: 16px;
+    }
+
+    .ad-slot-title {
+      font-size: 17px;
+      font-weight: 900;
+      color: #FFFFFF;
+    }
+
+    .ad-slot-sub {
+      font-size: 12.5px;
+      color: #9CA6BA;
+      max-width: 280px;
+      line-height: 1.45;
+    }
+
+    .ad-progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .ad-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #FDE047 0%, #F59E0B 100%);
+      transition: width 0.08s linear;
+    }
+
+    .ad-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .action-btn.ad-reward {
+      background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+      color: #FFFFFF;
+      box-shadow: 0 5px 14px rgba(79, 70, 229, 0.32);
+    }
+
+    .ad-mini-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      margin-left: 2px;
+      letter-spacing: 0.04em;
+    }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="hud-group">
+        <div class="brand">
+          <span class="brand-gem"></span>
+          <span class="brand-text">Slice &amp; Balance</span>
+        </div>
+        <div class="pill" id="levelPill">
+          <span class="label">Lvl</span>
+          <span id="levelVal">1/50</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="pill target" id="targetPill">
+          <span class="label">Target</span>
+          <span id="targetVal">1 : 1</span>
+        </div>
+        <div class="pill" id="scorePill">
+          <span class="label">Score</span>
+          <span id="scoreVal">0</span>
+        </div>
+        <div class="pill streak" id="streakPill" style="display:none;">
+          <span id="streakVal">🔥 0</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button class="icon-btn" id="hintBtn" title="Target Guide (H)" aria-label="Toggle ratio guide">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18h6"></path>
+            <path d="M10 22h4"></path>
+            <path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2z"></path>
+          </svg>
+        </button>
+        <button class="icon-btn active" id="musicBtn" title="Toggle Music (B)" aria-label="Toggle music">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+        </button>
+        <button class="icon-btn" id="muteBtn" title="Mute / Unmute (M)" aria-label="Toggle sound">
+          <svg id="soundOnIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="soundOffIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button class="icon-btn" id="restartBtn" title="Restart Level (R)" aria-label="Restart level">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <canvas id="gameCanvas"></canvas>
+
+      <div class="result-banner" id="resultBanner">
+        <span class="result-grade" id="resultGrade">PERFECT!</span>
+        <span class="result-meta" id="resultMeta">50.0% / 50.0% · +1000</span>
+      </div>
+
+      <!-- Intro Overlay -->
+      <div class="overlay" id="startOverlay">
+        <div class="card">
+          <div class="hero-icon">
+            <svg viewBox="0 0 80 80" fill="none">
+              <polygon points="14,22 44,12 36,64 10,56" fill="#0FA697" stroke="#181B24" stroke-width="3.5" stroke-linejoin="round"/>
+              <polygon points="49,14 72,24 64,66 41,62" fill="#FF4F5E" stroke="#181B24" stroke-width="3.5" stroke-linejoin="round"/>
+              <line x1="48" y1="4" x2="36" y2="74" stroke="#FDE047" stroke-width="4" stroke-linecap="round"/>
+              <line x1="48" y1="4" x2="36" y2="74" stroke="#181B24" stroke-width="1.6" stroke-dasharray="4 5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <h1>Slice &amp; Balance</h1>
+          <p>Swipe across each geometric gem to split it into the exact target ratio. Keep the scale level to chain streaks and rack up huge scores.</p>
+          <div class="stat-row">
+            <div class="stat-box gold">
+              <div class="stat-val">±1.5%</div>
+              <div class="stat-lbl">Perfect</div>
+            </div>
+            <div class="stat-box teal">
+              <div class="stat-val">±4.0%</div>
+              <div class="stat-lbl">Great</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="bestScoreStart">0</div>
+              <div class="stat-lbl">Best</div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="action-btn primary" id="startBtn">Play Game</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Complete Overlay -->
+      <div class="overlay hidden" id="completeOverlay">
+        <div class="card">
+          <div class="hero-icon">
+            <svg viewBox="0 0 80 80" fill="none">
+              <circle cx="40" cy="40" r="30" fill="#FEF08A" stroke="#181B24" stroke-width="3.5"/>
+              <path d="M40 17L46.4 30L60.8 32L50.4 42.1L52.8 56.4L40 49.6L27.2 56.4L29.6 42.1L19.2 32L33.6 30L40 17Z" fill="#F59E0B" stroke="#181B24" stroke-width="2.5" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h1 id="completeTitle">All Levels Cleared!</h1>
+          <p id="completeSubtitle">Laser-sharp eye. You balanced every geometric cut.</p>
+          <div class="stat-row">
+            <div class="stat-box">
+              <div class="stat-val" id="finalScore">0</div>
+              <div class="stat-lbl">Score</div>
+            </div>
+            <div class="stat-box gold">
+              <div class="stat-val" id="finalPerfects">0</div>
+              <div class="stat-lbl">Perfects</div>
+            </div>
+            <div class="stat-box teal">
+              <div class="stat-val" id="finalBest">0</div>
+              <div class="stat-lbl">Best</div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="action-btn teal" id="endlessBtn">Endless Mode</button>
+            <button class="action-btn secondary" id="replayBtn">Play Again</button>
+          </div>
+        </div>
+      </div>
+      <!-- Poki Ad Placeholder Overlay -->
+      <div class="ad-overlay hidden" id="adOverlay">
+        <div class="ad-box">
+          <div class="ad-badge" id="adBadge">COMMERCIAL BREAK</div>
+          <div class="ad-slot">
+            <div class="ad-slot-title" id="adTitle">Ad Placeholder (16:9)</div>
+            <div class="ad-slot-sub" id="adSub">In production on Poki, <code>PokiSDK.commercialBreak()</code> plays an ad here while audio is muted and input is paused.</div>
+          </div>
+          <div class="ad-progress-track">
+            <div class="ad-progress-fill" id="adProgressFill"></div>
+          </div>
+          <div class="ad-actions">
+            <button class="action-btn secondary" id="adCloseBtn" style="display:none;">Close / Skip</button>
+            <button class="action-btn primary" id="adClaimBtn" style="display:none;">Continue</button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <footer class="footer" id="footer">
+      <span class="instruction" id="instructionText">Swipe across the shape for a <strong>1 : 1</strong> (50% / 50%) split</span>
+      <button class="action-btn secondary" id="retryFooterBtn" style="display:none;">Retry Cut (R)</button>
+      <button class="action-btn ad-reward" id="skipAdFooterBtn" style="display:none;">Skip <span class="ad-mini-tag">AD</span></button>
+      <button class="action-btn teal" id="nextFooterBtn" style="display:none;">Next Level (Space)</button>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      // ===== Safe Storage =====
+      const STORAGE_KEY = 'slice_balance_best_v1';
+      function loadBest() {
+        try {
+          const val = localStorage.getItem(STORAGE_KEY);
+          return val ? Math.max(0, parseInt(val, 10) || 0) : 0;
+        } catch {
+          return 0;
+        }
+      }
+      function saveBest(val) {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(val));
+        } catch {
+          // Ignore storage restrictions (e.g., incognito)
+        }
+      }
+
+      // ===== Web Audio Synth =====
+      let audioCtx = null;
+      let muted = false;
+
+      let musicEnabled = true;
+      let musicBus = null;
+      let musicFilter = null;
+      let musicTimer = null;
+      let musicStep = 0;
+
+      // Cozy puzzle chord progression: Cmaj7 -> Am7 -> Fmaj7 -> G6
+      const MUSIC_CHORDS = [
+        { root: 130.81, pad: [261.63, 329.63, 392.00, 493.88], arp: [523.25, 659.25, 783.99, 987.77, 783.99, 659.25, 587.33, 493.88] },
+        { root: 110.00, pad: [220.00, 261.63, 329.63, 392.00], arp: [440.00, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 392.00] },
+        { root: 87.31,  pad: [174.61, 220.00, 261.63, 329.63], arp: [349.23, 440.00, 523.25, 659.25, 523.25, 440.00, 392.00, 329.63] },
+        { root: 98.00,  pad: [196.00, 246.94, 293.66, 329.63], arp: [392.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 392.00] }
+      ];
+
+      function initMusicBus() {
+        if (!audioCtx || musicBus) return;
+        musicFilter = audioCtx.createBiquadFilter();
+        musicFilter.type = 'lowpass';
+        musicFilter.frequency.value = 1400;
+        musicFilter.Q.value = 0.6;
+
+        musicBus = audioCtx.createGain();
+        musicBus.gain.value = (musicEnabled && !muted) ? 0.16 : 0.0;
+
+        musicFilter.connect(musicBus);
+        musicBus.connect(audioCtx.destination);
+      }
+
+      function syncMusicGain() {
+        if (!audioCtx || !musicBus) return;
+        const target = (musicEnabled && !muted && !adActive) ? 0.16 : 0.0;
+        try {
+          musicBus.gain.cancelScheduledValues(audioCtx.currentTime);
+          musicBus.gain.setTargetAtTime(target, audioCtx.currentTime, 0.12);
+        } catch {
+          musicBus.gain.value = target;
+        }
+      }
+
+      function playMusicNote(freq, duration, type, gainPeak, when) {
+        if (!audioCtx || !musicFilter) return;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, when);
+        g.gain.setValueAtTime(0.0001, when);
+        g.gain.linearRampToValueAtTime(gainPeak, when + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+        osc.connect(g);
+        g.connect(musicFilter);
+        osc.start(when);
+        osc.stop(when + duration + 0.04);
+      }
+
+      function tickMusic() {
+        if (!audioCtx || !musicEnabled || muted || adActive || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime;
+        const chordIdx = Math.floor(musicStep / 8) % MUSIC_CHORDS.length;
+        const beat = musicStep % 8;
+        const chord = MUSIC_CHORDS[chordIdx];
+
+        // On bar downbeat, play warm Rhodes pad + soft sub bass
+        if (beat === 0) {
+          playMusicNote(chord.root, 2.55, 'sine', 0.28, now);
+          for (const f of chord.pad) {
+            playMusicNote(f, 2.65, 'triangle', 0.065, now);
+          }
+        }
+
+        // Gentle sparkling kalimba/marimba pluck
+        const arpFreq = chord.arp[beat];
+        if (beat === 0 || beat === 2 || beat === 3 || beat === 5 || beat === 6 || (chordIdx % 2 === 1 && beat === 7)) {
+          const vol = (beat % 2 === 0) ? 0.11 : 0.075;
+          playMusicNote(arpFreq, 0.52, 'sine', vol, now);
+        }
+
+        // Soft fifth bass pulse on mid-bar
+        if (beat === 4) {
+          playMusicNote(chord.root * 1.5, 1.15, 'sine', 0.11, now);
+        }
+
+        musicStep = (musicStep + 1) % (MUSIC_CHORDS.length * 8);
+      }
+
+      function startMusic() {
+        initMusicBus();
+        syncMusicGain();
+        if (musicTimer) return;
+        musicTimer = setInterval(tickMusic, 330);
+      }
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        startMusic();
+        syncMusicGain();
+      }
+
+      function playTone(freq, duration, type = 'sine', gainVal = 0.12, delay = 0, endFreq = null) {
+        if (muted || !audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      function sfxSlice() {
+        playTone(680, 0.10, 'triangle', 0.14, 0, 150);
+        playTone(1240, 0.07, 'sine', 0.06, 0.01, 420);
+      }
+      function sfxPerfect() {
+        playTone(523.25, 0.18, 'triangle', 0.12, 0);
+        playTone(659.25, 0.18, 'triangle', 0.12, 0.055);
+        playTone(783.99, 0.24, 'triangle', 0.13, 0.11);
+        playTone(1046.5, 0.38, 'sine', 0.15, 0.17);
+        playTone(1318.5, 0.32, 'sine', 0.08, 0.22);
+      }
+      function sfxGreat() {
+        playTone(440, 0.16, 'triangle', 0.11, 0);
+        playTone(554.37, 0.22, 'triangle', 0.12, 0.06);
+        playTone(659.25, 0.26, 'sine', 0.11, 0.12);
+      }
+      function sfxGood() {
+        playTone(392, 0.18, 'sine', 0.11, 0);
+        playTone(493.88, 0.20, 'sine', 0.09, 0.07);
+      }
+      function sfxMiss() {
+        playTone(195, 0.22, 'sawtooth', 0.07, 0, 105);
+      }
+      function sfxClick() {
+        playTone(620, 0.05, 'sine', 0.06, 0);
+      }
+
+      // ===== Geometry Helpers =====
+      function regularPolygon(sides, radius = 0.85, angleOffset = -Math.PI / 2) {
+        const pts = [];
+        for (let i = 0; i < sides; i++) {
+          const a = angleOffset + (i * Math.PI * 2) / sides;
+          pts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius });
+        }
+        return pts;
+      }
+
+      function rectPolygon(w, h) {
+        return [
+          { x: -w / 2, y: -h / 2 },
+          { x: w / 2, y: -h / 2 },
+          { x: w / 2, y: h / 2 },
+          { x: -w / 2, y: h / 2 }
+        ];
+      }
+
+      function rotatePoly(pts, rad) {
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        return pts.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+      }
+
+      function polygonArea(pts) {
+        if (pts.length < 3) return 0;
+        let sum = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          sum += a.x * b.y - b.x * a.y;
+        }
+        return Math.abs(sum) * 0.5;
+      }
+
+      function polygonCentroid(pts) {
+        if (pts.length < 3) return { x: 0, y: 0 };
+        let signedArea = 0;
+        let cx = 0;
+        let cy = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          const cross = a.x * b.y - b.x * a.y;
+          signedArea += cross;
+          cx += (a.x + b.x) * cross;
+          cy += (a.y + b.y) * cross;
+        }
+        signedArea *= 0.5;
+        if (Math.abs(signedArea) < 1e-6) {
+          let sx = 0, sy = 0;
+          for (const p of pts) { sx += p.x; sy += p.y; }
+          return { x: sx / pts.length, y: sy / pts.length };
+        }
+        return { x: cx / (6 * signedArea), y: cy / (6 * signedArea) };
+      }
+
+      function splitPolygonByLine(poly, p1, p2) {
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-5) return null;
+
+        const dist = (p) => ((p.x - p1.x) * (-dy) + (p.y - p1.y) * dx) / len;
+
+        function clipHalfPlane(points, keepSign) {
+          const out = [];
+          const n = points.length;
+          for (let i = 0; i < n; i++) {
+            const curr = points[i];
+            const prev = points[(i + n - 1) % n];
+            const dc = dist(curr) * keepSign;
+            const dp = dist(prev) * keepSign;
+
+            const currIn = dc >= -1e-6;
+            const prevIn = dp >= -1e-6;
+
+            if (currIn !== prevIn) {
+              const t = dp / (dp - dc);
+              out.push({
+                x: prev.x + (curr.x - prev.x) * t,
+                y: prev.y + (curr.y - prev.y) * t
+              });
+            }
+            if (currIn) {
+              out.push({ x: curr.x, y: curr.y });
+            }
+          }
+          return out;
+        }
+
+        const left = clipHalfPlane(poly, 1);
+        const right = clipHalfPlane(poly, -1);
+
+        const areaL = polygonArea(left);
+        const areaR = polygonArea(right);
+        const total = areaL + areaR;
+
+        if (left.length < 3 || right.length < 3 || total < 1e-4) return null;
+        if (areaL / total < 0.015 || areaR / total < 0.015) return null;
+
+        const hits = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const da = dist(a);
+          const db = dist(b);
+          if ((da >= 0 && db < 0) || (da < 0 && db >= 0)) {
+            const t = da / (da - db);
+            hits.push({
+              x: a.x + (b.x - a.x) * t,
+              y: a.y + (b.y - a.y) * t
+            });
+          }
+        }
+
+        return { left, right, areaL, areaR, total, hits };
+      }
+
+      function segmentCrossesPolygon(poly, a, b) {
+        const result = splitPolygonByLine(poly, a, b);
+        if (!result || result.hits.length < 2) return null;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 100) return null;
+
+        const t0 = ((result.hits[0].x - a.x) * dx + (result.hits[0].y - a.y) * dy) / lenSq;
+        const t1 = ((result.hits[1].x - a.x) * dx + (result.hits[1].y - a.y) * dy) / lenSq;
+        const tMin = Math.min(t0, t1);
+        const tMax = Math.max(t0, t1);
+
+        if (tMin <= 0.14 && tMax >= 0.86) {
+          return result;
+        }
+        return null;
+      }
+
+      // ===== Themes & Levels =====
+      const THEMES = {
+        teal:   { main: '#14B8A6', light: '#5EEAD4', dark: '#0F766E', glow: 'rgba(20, 184, 166, 0.28)' },
+        indigo: { main: '#6366F1', light: '#A5B4FC', dark: '#4338CA', glow: 'rgba(99, 102, 241, 0.28)' },
+        coral:  { main: '#FF5A6A', light: '#FFA3AC', dark: '#E11D48', glow: 'rgba(255, 90, 106, 0.30)' },
+        amber:  { main: '#F59E0B', light: '#FDE68A', dark: '#B45309', glow: 'rgba(245, 158, 11, 0.30)' },
+        sky:    { main: '#0EA5E9', light: '#7DD3FC', dark: '#0369A1', glow: 'rgba(14, 165, 233, 0.28)' }
+      };
+
+      const LEVELS = [
+        { name: 'Square',    ratioLabel: '1 : 1', targetRatio: 0.5,     theme: THEMES.teal,   poly: rectPolygon(1.5, 1.5) },
+        { name: 'Bar',       ratioLabel: '1 : 2', targetRatio: 1 / 3,   theme: THEMES.indigo, poly: rectPolygon(1.9, 1.0) },
+        { name: 'Triangle',  ratioLabel: '1 : 1', targetRatio: 0.5,     theme: THEMES.coral,  poly: regularPolygon(3, 1.05, -Math.PI / 2) },
+        { name: 'Diamond',   ratioLabel: '1 : 3', targetRatio: 0.25,    theme: THEMES.amber,  poly: rotatePoly(rectPolygon(1.38, 1.38), Math.PI / 4) },
+        { name: 'Trapezoid', ratioLabel: '1 : 1', targetRatio: 0.5,     theme: THEMES.sky,    poly: [{ x: -0.58, y: -0.7 }, { x: 0.58, y: -0.7 }, { x: 0.98, y: 0.7 }, { x: -0.98, y: 0.7 }] },
+        { name: 'Pentagon',  ratioLabel: '2 : 3', targetRatio: 0.4,     theme: THEMES.indigo, poly: regularPolygon(5, 0.92, -Math.PI / 2) },
+        { name: 'Wedge',     ratioLabel: '1 : 2', targetRatio: 1 / 3,   theme: THEMES.coral,  poly: [{ x: -0.95, y: 0.7 }, { x: 0.95, y: 0.7 }, { x: -0.95, y: -0.78 }] },
+        { name: 'Hexagon',   ratioLabel: '1 : 3', targetRatio: 0.25,    theme: THEMES.amber,  poly: regularPolygon(6, 0.9, 0) },
+        { name: 'Kite',      ratioLabel: '2 : 3', targetRatio: 0.4,     theme: THEMES.teal,   poly: [{ x: 0, y: -0.98 }, { x: 0.78, y: -0.15 }, { x: 0, y: 0.96 }, { x: -0.78, y: -0.15 }] },
+        { name: 'Octagon',   ratioLabel: '1 : 4', targetRatio: 0.2,     theme: THEMES.sky,    poly: regularPolygon(8, 0.9, Math.PI / 8) }
+      ];
+
+      // Expand to 50 progressive handcrafted/procedural levels
+      const EXTRA_RATIOS = [
+        { label: '1 : 1', val: 0.5 },
+        { label: '1 : 2', val: 1 / 3 },
+        { label: '2 : 3', val: 0.4 },
+        { label: '1 : 3', val: 0.25 },
+        { label: '1 : 4', val: 0.2 },
+        { label: '3 : 7', val: 0.3 },
+        { label: '2 : 5', val: 2 / 7 },
+        { label: '3 : 5', val: 0.375 }
+      ];
+      const EXTRA_NAMES = ['Prism', 'Slab', 'Shard', 'Facet', 'Tablet', 'Crystal', 'Monolith', 'Tile', 'Shield', 'Core'];
+      const EXTRA_THEME_KEYS = ['teal', 'indigo', 'coral', 'amber', 'sky'];
+      for (let i = LEVELS.length; i < 50; i++) {
+        const tier = Math.floor(i / 10);
+        const sides = 3 + ((i + tier) % 6); // 3 to 8 sides
+        const rot = ((i * 0.47) + tier * 0.35) % (Math.PI * 2);
+        const stretchX = 0.78 + (((i * 29) % 42) / 100);
+        const stretchY = 0.78 + (((i * 43) % 42) / 100);
+        const poly = regularPolygon(sides, 0.88, rot).map(p => ({ x: p.x * stretchX, y: p.y * stretchY }));
+        const ratio = EXTRA_RATIOS[(i * 3 + tier) % EXTRA_RATIOS.length];
+        LEVELS.push({
+          name: `${EXTRA_NAMES[i % EXTRA_NAMES.length]} ${i + 1}`,
+          ratioLabel: ratio.label,
+          targetRatio: ratio.val,
+          theme: THEMES[EXTRA_THEME_KEYS[(i + tier) % EXTRA_THEME_KEYS.length]],
+          poly
+        });
+      }
+
+      const ENDLESS_RATIOS = [
+        { label: '1 : 1', val: 0.5 },
+        { label: '1 : 2', val: 1 / 3 },
+        { label: '2 : 3', val: 0.4 },
+        { label: '1 : 3', val: 0.25 },
+        { label: '1 : 4', val: 0.2 },
+        { label: '3 : 7', val: 0.3 }
+      ];
+      const THEME_LIST = Object.values(THEMES);
+
+      function generateEndlessLevel(index) {
+        const sides = 3 + (index % 6);
+        const angle = (index * 0.65) % (Math.PI * 2);
+        const sx = 0.85 + ((index * 37) % 35) / 100;
+        const sy = 0.8 + ((index * 53) % 35) / 100;
+        const base = regularPolygon(sides, 0.88, angle).map(p => ({ x: p.x * sx, y: p.y * sy }));
+        const ratio = ENDLESS_RATIOS[(index * 3) % ENDLESS_RATIOS.length];
+        return {
+          name: `Gem #${index + 1}`,
+          ratioLabel: ratio.label,
+          targetRatio: ratio.val,
+          theme: THEME_LIST[index % THEME_LIST.length],
+          poly: base
+        };
+      }
+
+      // ===== DOM Refs =====
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const stageEl = document.getElementById('stage');
+
+      const levelVal = document.getElementById('levelVal');
+      const targetVal = document.getElementById('targetVal');
+      const scoreVal = document.getElementById('scoreVal');
+      const streakPill = document.getElementById('streakPill');
+      const streakVal = document.getElementById('streakVal');
+      const hintBtn = document.getElementById('hintBtn');
+      const musicBtn = document.getElementById('musicBtn');
+      const muteBtn = document.getElementById('muteBtn');
+      const soundOnIcon = document.getElementById('soundOnIcon');
+      const soundOffIcon = document.getElementById('soundOffIcon');
+      const restartBtn = document.getElementById('restartBtn');
+
+      const instructionText = document.getElementById('instructionText');
+      const retryFooterBtn = document.getElementById('retryFooterBtn');
+      const skipAdFooterBtn = document.getElementById('skipAdFooterBtn');
+      const nextFooterBtn = document.getElementById('nextFooterBtn');
+
+      const adOverlay = document.getElementById('adOverlay');
+      const adBadge = document.getElementById('adBadge');
+      const adTitle = document.getElementById('adTitle');
+      const adSub = document.getElementById('adSub');
+      const adProgressFill = document.getElementById('adProgressFill');
+      const adCloseBtn = document.getElementById('adCloseBtn');
+      const adClaimBtn = document.getElementById('adClaimBtn');
+
+      const resultBanner = document.getElementById('resultBanner');
+      const resultGrade = document.getElementById('resultGrade');
+      const resultMeta = document.getElementById('resultMeta');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const startBtn = document.getElementById('startBtn');
+      const bestScoreStart = document.getElementById('bestScoreStart');
+
+      const completeOverlay = document.getElementById('completeOverlay');
+      const finalScore = document.getElementById('finalScore');
+      const finalPerfects = document.getElementById('finalPerfects');
+      const finalBest = document.getElementById('finalBest');
+      const endlessBtn = document.getElementById('endlessBtn');
+      const replayBtn = document.getElementById('replayBtn');
+
+      // ===== Game State =====
+      let cw = 800;
+      let ch = 600;
+      let dpr = 1;
+      let elapsed = 0;
+
+      let state = 'intro'; // 'intro' | 'playing' | 'sliced' | 'complete'
+      let endlessMode = false;
+      let levelIndex = 0;
+      let currentLevel = LEVELS[0];
+      let score = 0;
+      let streak = 0;
+      let perfectCount = 0;
+      let bestScore = loadBest();
+      let hintActive = false;
+
+      // Active drag + ribbon trail
+      let dragging = false;
+      let dragStart = null;
+      let dragEnd = null;
+      let bladeTrail = [];
+
+      // Slice result & FX
+      let sliceResult = null;
+      let sliceAnim = 0;
+      let spawnPop = 1; // shape entry pop animation (0 -> 1)
+      let passedLevel = false;
+      let lastErrorPct = 0;
+      let beamAngle = 0;
+      let beamTargetAngle = 0;
+      let shakeTime = 0;
+      let slashFlash = 0;
+      let shockwaves = [];
+      let popups = [];
+      let particles = [];
+      let bgOrbs = [];
+      let rafId = null;
+      let lastFrameTime = 0;
+
+      // ===== Poki SDK Wrapper & Ad Placeholder =====
+      let adActive = false;
+      let adTimer = null;
+      let gameplayActive = false;
+      let levelsSinceAd = 0;
+      const AD_EVERY_N_LEVELS = 4;
+
+
+      const PokiAdapter = {
+        hasRealSDK() {
+          return typeof window !== 'undefined' && typeof window.PokiSDK !== 'undefined';
+        },
+        init() {
+          if (this.hasRealSDK()) {
+            try { window.PokiSDK.init().catch(() => {}); } catch {}
+          }
+        },
+        loadingFinished() {
+          if (this.hasRealSDK()) {
+            try { window.PokiSDK.gameLoadingFinished(); } catch {}
+          }
+        },
+        gameplayStart() {
+          if (gameplayActive || adActive) return;
+          gameplayActive = true;
+          if (this.hasRealSDK()) {
+            try { window.PokiSDK.gameplayStart(); } catch {}
+          }
+        },
+        gameplayStop() {
+          if (!gameplayActive) return;
+          gameplayActive = false;
+          if (this.hasRealSDK()) {
+            try { window.PokiSDK.gameplayStop(); } catch {}
+          }
+        },
+        commercialBreak(onDone) {
+          this.gameplayStop();
+          if (this.hasRealSDK()) {
+            const wasMuted = muted;
+            muted = true;
+            syncMusicGain();
+            try {
+              window.PokiSDK.commercialBreak(() => {
+                muted = wasMuted;
+                syncMusicGain();
+                if (typeof onDone === 'function') onDone();
+              });
+              return;
+            } catch {
+              muted = wasMuted;
+            }
+          }
+          if (typeof onDone === 'function') onDone();
+        },
+        rewardedBreak(label, onResult) {
+          this.gameplayStop();
+          if (this.hasRealSDK()) {
+            const wasMuted = muted;
+            muted = true;
+            syncMusicGain();
+            try {
+              window.PokiSDK.rewardedBreak().then((success) => {
+                muted = wasMuted;
+                syncMusicGain();
+                if (typeof onResult === 'function') onResult(Boolean(success));
+              }).catch(() => {
+                muted = wasMuted;
+                if (typeof onResult === 'function') onResult(false);
+              });
+              return;
+            } catch {
+              muted = wasMuted;
+            }
+          }
+          if (typeof onResult === 'function') onResult(false);
+        }
+      };
+
+      function openAdPlaceholder(type, durationMs, callback, rewardLabel = '') {
+        if (adActive) return;
+        adActive = true;
+        const wasMuted = muted;
+        muted = true;
+        syncMusicGain();
+        dragging = false;
+
+        if (adTimer) {
+          clearInterval(adTimer);
+          adTimer = null;
+        }
+
+        const isRewarded = type === 'rewarded';
+        adBadge.textContent = isRewarded ? 'REWARDED VIDEO' : 'COMMERCIAL BREAK';
+        adBadge.classList.toggle('rewarded', isRewarded);
+        adTitle.textContent = isRewarded
+          ? `Rewarded Ad Placeholder${rewardLabel ? ` · ${rewardLabel}` : ''}`
+          : 'Commercial Ad Placeholder (16:9)';
+        adSub.textContent = isRewarded
+          ? 'In production on Poki, PokiSDK.rewardedBreak() plays here. Watch finishes to grant the reward.'
+          : 'In production on Poki, PokiSDK.commercialBreak() plays here between levels with audio muted.';
+        adProgressFill.style.width = '0%';
+        adCloseBtn.style.display = isRewarded ? 'inline-flex' : 'none';
+        adCloseBtn.textContent = 'Cancel';
+        adClaimBtn.style.display = 'inline-flex';
+        adClaimBtn.textContent = 'Skip Preview';
+        adOverlay.classList.remove('hidden');
+
+        const start = performance.now();
+        let finished = false;
+        const finish = (completed) => {
+          if (finished) return;
+          finished = true;
+          if (adTimer) {
+            clearInterval(adTimer);
+            adTimer = null;
+          }
+          adOverlay.classList.add('hidden');
+          muted = wasMuted;
+          adActive = false;
+          syncMusicGain();
+          adCloseBtn.onclick = null;
+          adClaimBtn.onclick = null;
+          callback(completed);
+        };
+
+        adCloseBtn.onclick = () => finish(false);
+        adClaimBtn.onclick = () => finish(true);
+
+        adTimer = setInterval(() => {
+          const pct = Math.min(100, ((performance.now() - start) / durationMs) * 100);
+          adProgressFill.style.width = `${pct}%`;
+          if (pct >= 100) finish(true);
+        }, 50);
+      }
+
+      function initBgOrbs() {
+        bgOrbs = [];
+        const colors = ['rgba(20,184,166,0.10)', 'rgba(99,102,241,0.09)', 'rgba(255,90,106,0.09)', 'rgba(245,158,11,0.09)'];
+        for (let i = 0; i < 10; i++) {
+          bgOrbs.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 22 + Math.random() * 48,
+            sides: i % 3 === 0 ? 4 : i % 3 === 1 ? 3 : 6,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 0.25,
+            speed: 0.008 + Math.random() * 0.015,
+            phase: Math.random() * Math.PI * 2,
+            color: colors[i % colors.length]
+          });
+        }
+      }
+
+      // ===== Layout Helper =====
+      function getShapeTransform(bobOffset = 0) {
+        const usableH = ch - 118;
+        const shapeRadius = Math.max(76, Math.min(cw * 0.27, usableH * 0.34, 175));
+        const popScale = 0.72 + 0.28 * easeOutBack(Math.min(1, spawnPop));
+        return {
+          cx: cw / 2,
+          cy: Math.max(shapeRadius + 44, usableH * 0.52) + bobOffset,
+          scale: shapeRadius * popScale
+        };
+      }
+
+      function easeOutBack(x) {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function worldPolyToScreen(poly, bobOffset = 0) {
+        const { cx, cy, scale } = getShapeTransform(bobOffset);
+        return poly.map(p => ({ x: cx + p.x * scale, y: cy + p.y * scale }));
+      }
+
+      // ===== Resize =====
+      function resize() {
+        const rect = stageEl.getBoundingClientRect();
+        cw = Math.max(200, rect.width);
+        ch = Math.max(240, rect.height);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        render();
+      }
+
+      // ===== Particles, Shockwaves & Popups =====
+      function spawnParticles(x, y, color, count = 24, burstSpeed = 240) {
+        const shapes = ['rect', 'circle', 'tri'];
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 75 + Math.random() * burstSpeed;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 85,
+            size: 3.5 + Math.random() * 6,
+            shape: shapes[i % shapes.length],
+            color,
+            life: 0.55 + Math.random() * 0.55,
+            maxLife: 1.1,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 10
+          });
+        }
+      }
+
+      function spawnSparks(x, y, color) {
+        for (let i = 0; i < 2; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 25 + Math.random() * 60;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 2.2 + Math.random() * 2.5,
+            shape: 'circle',
+            color,
+            life: 0.25 + Math.random() * 0.15,
+            maxLife: 0.4,
+            rot: 0,
+            vrot: 0
+          });
+        }
+      }
+
+      function spawnPopup(x, y, text, color, scale = 1) {
+        popups.push({
+          x,
+          y,
+          text,
+          color,
+          scale,
+          life: 1.05,
+          maxLife: 1.05
+        });
+      }
+
+      // ===== UI Sync =====
+      function updateHUD() {
+        levelVal.textContent = endlessMode
+          ? `∞ ${levelIndex + 1}`
+          : `${levelIndex + 1}/${LEVELS.length}`;
+        targetVal.textContent = currentLevel.ratioLabel;
+        scoreVal.textContent = String(score);
+        bestScoreStart.textContent = String(bestScore);
+
+        if (streak >= 2) {
+          streakPill.style.display = 'inline-flex';
+          streakVal.textContent = `🔥 ${streak}`;
+        } else {
+          streakPill.style.display = 'none';
+        }
+
+        hintBtn.classList.toggle('active', hintActive);
+      }
+
+      function updateFooter() {
+        const smallPct = Math.round(currentLevel.targetRatio * 100);
+        const bigPct = 100 - smallPct;
+
+        if (state === 'playing' || state === 'intro') {
+          instructionText.style.display = '';
+          instructionText.innerHTML = `Swipe across the <strong>${currentLevel.name}</strong> for a <strong>${currentLevel.ratioLabel}</strong> (${smallPct}% / ${bigPct}%) split`;
+          retryFooterBtn.style.display = 'none';
+          skipAdFooterBtn.style.display = 'none';
+          nextFooterBtn.style.display = 'none';
+        } else if (state === 'sliced') {
+          instructionText.style.display = 'none';
+          retryFooterBtn.style.display = 'inline-flex';
+          skipAdFooterBtn.style.display = passedLevel ? 'none' : 'inline-flex';
+          nextFooterBtn.style.display = passedLevel ? 'inline-flex' : 'none';
+        } else {
+          instructionText.style.display = 'none';
+          retryFooterBtn.style.display = 'none';
+          skipAdFooterBtn.style.display = 'none';
+          nextFooterBtn.style.display = 'none';
+        }
+      }
+
+      function hideBanner() {
+        resultBanner.classList.remove('visible');
+      }
+
+      function showBanner(grade, color, metaText) {
+        resultGrade.textContent = grade;
+        resultGrade.style.color = color;
+        resultMeta.textContent = metaText;
+        resultBanner.classList.add('visible');
+      }
+
+      // ===== Level Flow =====
+      function loadLevel(idx) {
+        levelIndex = idx;
+        currentLevel = endlessMode ? generateEndlessLevel(idx) : LEVELS[idx];
+        state = 'playing';
+        dragging = false;
+        dragStart = null;
+        dragEnd = null;
+        bladeTrail = [];
+        sliceResult = null;
+        sliceAnim = 0;
+        spawnPop = 0;
+        hintActive = false;
+        passedLevel = false;
+        beamTargetAngle = 0;
+        hideBanner();
+        updateHUD();
+        updateFooter();
+      }
+
+      function startGame(isEndless = false) {
+        ensureAudio();
+        sfxClick();
+        endlessMode = isEndless;
+        score = 0;
+        streak = 0;
+        perfectCount = 0;
+        levelsSinceAd = 0;
+        hintActive = false;
+        startOverlay.classList.add('hidden');
+        completeOverlay.classList.add('hidden');
+        loadLevel(0);
+      }
+
+      function retryLevel() {
+        ensureAudio();
+        sfxClick();
+        if (state === 'intro' || state === 'complete') return;
+        loadLevel(levelIndex);
+      }
+
+      function nextLevel() {
+        ensureAudio();
+        sfxClick();
+        if (!endlessMode && levelIndex + 1 >= LEVELS.length) {
+          PokiAdapter.gameplayStop();
+          state = 'complete';
+          if (score > bestScore) {
+            bestScore = score;
+            saveBest(bestScore);
+          }
+          finalScore.textContent = String(score);
+          finalPerfects.textContent = String(perfectCount);
+          finalBest.textContent = String(bestScore);
+          completeOverlay.classList.remove('hidden');
+          hideBanner();
+          updateFooter();
+          spawnParticles(cw * 0.5, ch * 0.45, '#EAB308', 36, 280);
+          spawnParticles(cw * 0.5, ch * 0.45, '#14B8A6', 24, 240);
+          return;
+        }
+        levelsSinceAd++;
+        if (levelsSinceAd >= AD_EVERY_N_LEVELS) {
+          levelsSinceAd = 0;
+          PokiAdapter.commercialBreak(() => {
+            loadLevel(levelIndex + 1);
+          });
+        } else {
+          loadLevel(levelIndex + 1);
+        }
+      }
+
+      // ===== Perform Slice =====
+      function evaluateSlice(p1, p2) {
+        const screenPoly = worldPolyToScreen(currentLevel.poly);
+        const res = segmentCrossesPolygon(screenPoly, p1, p2);
+        if (!res) return;
+
+        PokiAdapter.gameplayStop();
+        sfxSlice();
+        sliceResult = res;
+        sliceAnim = 0;
+        slashFlash = 1.0;
+        state = 'sliced';
+
+        const rL = res.areaL / res.total;
+        const rR = res.areaR / res.total;
+        const actualSmall = Math.min(rL, rR);
+        const targetSmall = currentLevel.targetRatio;
+        const err = Math.abs(actualSmall - targetSmall) * 100;
+        lastErrorPct = err;
+
+        const diff = actualSmall - targetSmall;
+        const sign = rL < rR ? -1 : 1;
+        beamTargetAngle = Math.max(-0.28, Math.min(0.28, sign * diff * 1.45));
+
+        const sPct = (actualSmall * 100).toFixed(1);
+        const bPct = ((1 - actualSmall) * 100).toFixed(1);
+
+        const midX = (res.hits[0].x + res.hits[1].x) / 2;
+        const midY = (res.hits[0].y + res.hits[1].y) / 2;
+
+        shockwaves.push({
+          x: midX,
+          y: midY,
+          r: 12,
+          maxR: 130,
+          life: 0.45,
+          maxLife: 0.45,
+          color: err <= 1.5 ? '#EAB308' : err <= 4.0 ? '#14B8A6' : currentLevel.theme.main
+        });
+
+        if (err <= 1.5) {
+          passedLevel = true;
+          streak++;
+          perfectCount++;
+          const bonus = 1000 + Math.min(5, streak - 1) * 200;
+          score += bonus;
+          sfxPerfect();
+          spawnParticles(midX, midY, '#FDE047', 26, 260);
+          spawnParticles(midX, midY, currentLevel.theme.main, 22, 230);
+          spawnParticles(midX, midY, '#FFFFFF', 12, 180);
+          spawnPopup(midX, midY - 38, `+${bonus}`, '#CA8A04', 1.25);
+          showBanner('PERFECT!', '#CA8A04', `${sPct}% / ${bPct}% · +${bonus}`);
+        } else if (err <= 4.0) {
+          passedLevel = true;
+          streak++;
+          const bonus = 600 + Math.min(5, streak - 1) * 100;
+          score += bonus;
+          sfxGreat();
+          spawnParticles(midX, midY, '#14B8A6', 24, 210);
+          spawnParticles(midX, midY, '#5EEAD4', 10, 160);
+          spawnPopup(midX, midY - 34, `+${bonus}`, '#0F766E', 1.1);
+          showBanner('GREAT!', '#0D9488', `${sPct}% / ${bPct}% · +${bonus}`);
+        } else if (err <= 8.0) {
+          passedLevel = true;
+          streak = 0;
+          const bonus = 300;
+          score += bonus;
+          sfxGood();
+          spawnParticles(midX, midY, '#6366F1', 16, 170);
+          spawnPopup(midX, midY - 30, `+${bonus}`, '#4338CA', 1.0);
+          showBanner('GOOD', '#4F46E5', `${sPct}% / ${bPct}% · +${bonus}`);
+        } else {
+          passedLevel = false;
+          streak = 0;
+          shakeTime = 0.28;
+          sfxMiss();
+          spawnPopup(midX, midY - 26, `OFF ${err.toFixed(1)}%`, '#DC2626', 1.05);
+          showBanner('OFF BALANCE', '#DC2626', `${sPct}% / ${bPct}% · off by ${err.toFixed(1)}%`);
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          saveBest(bestScore);
+        }
+
+        updateHUD();
+        updateFooter();
+      }
+
+      // ===== Pointer Input =====
+      function getPointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top
+        };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        ensureAudio();
+        if (state !== 'playing' || adActive) return;
+        PokiAdapter.gameplayStart();
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        dragging = true;
+        dragStart = getPointerPos(e);
+        dragEnd = { ...dragStart };
+        bladeTrail = [{ x: dragStart.x, y: dragStart.y, life: 0.26 }];
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging || state !== 'playing') return;
+        e.preventDefault();
+        dragEnd = getPointerPos(e);
+        bladeTrail.push({ x: dragEnd.x, y: dragEnd.y, life: 0.26 });
+        if (bladeTrail.length > 18) bladeTrail.shift();
+        spawnSparks(dragEnd.x, dragEnd.y, '#FDE047');
+      });
+
+      function finishDrag() {
+        if (!dragging) return;
+        dragging = false;
+        if (state === 'playing' && dragStart && dragEnd) {
+          evaluateSlice(dragStart, dragEnd);
+        }
+        dragStart = null;
+        dragEnd = null;
+      }
+
+      canvas.addEventListener('pointerup', finishDrag);
+      canvas.addEventListener('pointercancel', finishDrag);
+
+      // ===== Buttons & Keyboard =====
+      startBtn.addEventListener('click', () => startGame(false));
+      endlessBtn.addEventListener('click', () => startGame(true));
+      replayBtn.addEventListener('click', () => startGame(false));
+      retryFooterBtn.addEventListener('click', retryLevel);
+      nextFooterBtn.addEventListener('click', nextLevel);
+      restartBtn.addEventListener('click', retryLevel);
+
+      hintBtn.addEventListener('click', () => {
+        ensureAudio();
+        sfxClick();
+        if (adActive) return;
+        if (!hintActive && state === 'playing') {
+          PokiAdapter.rewardedBreak('Target Guide', (ok) => {
+            if (ok) {
+              hintActive = true;
+              updateHUD();
+            }
+          });
+        } else {
+          hintActive = !hintActive;
+          updateHUD();
+        }
+      });
+
+      skipAdFooterBtn.addEventListener('click', () => {
+        ensureAudio();
+        sfxClick();
+        if (adActive || state !== 'sliced') return;
+        PokiAdapter.rewardedBreak('Skip Level', (ok) => {
+          if (ok) {
+            passedLevel = true;
+            nextLevel();
+          }
+        });
+      });
+
+      musicBtn.addEventListener('click', () => {
+        musicEnabled = !musicEnabled;
+        musicBtn.classList.toggle('active', musicEnabled);
+        if (musicEnabled) {
+          ensureAudio();
+          sfxClick();
+        } else {
+          syncMusicGain();
+        }
+      });
+
+      muteBtn.addEventListener('click', () => {
+        muted = !muted;
+        soundOnIcon.style.display = muted ? 'none' : '';
+        soundOffIcon.style.display = muted ? '' : 'none';
+        if (!muted) {
+          ensureAudio();
+          sfxClick();
+        } else {
+          syncMusicGain();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (adActive) return;
+        if (e.code === 'Space' || e.code === 'Enter') {
+          if (state === 'intro') {
+            e.preventDefault();
+            startGame(false);
+          } else if (state === 'sliced' && passedLevel) {
+            e.preventDefault();
+            nextLevel();
+          } else if (state === 'sliced' && !passedLevel) {
+            e.preventDefault();
+            retryLevel();
+          }
+        } else if (e.key === 'r' || e.key === 'R') {
+          retryLevel();
+        } else if (e.key === 'h' || e.key === 'H') {
+          hintActive = !hintActive;
+          updateHUD();
+        } else if (e.key === 'm' || e.key === 'M') {
+          muteBtn.click();
+        } else if (e.key === 'b' || e.key === 'B') {
+          musicBtn.click();
+        }
+      });
+
+      // ===== Drawing Helpers =====
+      function tracePoly(pts) {
+        if (!pts.length) return;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.closePath();
+      }
+
+      function drawBackdrop() {
+        // Warm studio radial spotlight behind the shape
+        const { cx, cy, scale } = getShapeTransform(0);
+        const spot = ctx.createRadialGradient(cx, cy - 10, scale * 0.2, cx, cy, Math.max(cw, ch) * 0.58);
+        spot.addColorStop(0, currentLevel.theme.glow);
+        spot.addColorStop(0.42, 'rgba(255, 255, 255, 0.35)');
+        spot.addColorStop(1, 'rgba(239, 233, 221, 0)');
+        ctx.fillStyle = spot;
+        ctx.fillRect(0, 0, cw, ch);
+
+        // Subtle architectural dot grid
+        const spacing = 30;
+        ctx.fillStyle = 'rgba(24, 27, 36, 0.065)';
+        for (let x = spacing / 2; x < cw; x += spacing) {
+          for (let y = spacing / 2; y < ch; y += spacing) {
+            ctx.beginPath();
+            ctx.arc(x, y, 1.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Faint floating geometric bokeh shapes
+        for (const orb of bgOrbs) {
+          const px = orb.x * cw;
+          const py = ((orb.y + Math.sin(elapsed * 0.5 + orb.phase) * 0.02) % 1) * ch;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(orb.rot + elapsed * orb.vrot);
+          ctx.fillStyle = orb.color;
+          ctx.beginPath();
+          for (let i = 0; i < orb.sides; i++) {
+            const a = (i * Math.PI * 2) / orb.sides;
+            const vx = Math.cos(a) * orb.r;
+            const vy = Math.sin(a) * orb.r;
+            if (i === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawGemStripes(pts, theme) {
+        const { cx, cy, scale } = getShapeTransform(0);
+        ctx.save();
+        tracePoly(pts);
+        ctx.clip();
+
+        // Rich multi-stop gem gradient
+        const grad = ctx.createLinearGradient(cx - scale, cy - scale, cx + scale, cy + scale);
+        grad.addColorStop(0, theme.light);
+        grad.addColorStop(0.45, theme.main);
+        grad.addColorStop(1, theme.dark);
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - scale * 2.2, cy - scale * 2.2, scale * 4.4, scale * 4.4);
+
+        // Subtle diagonal drafting stripes
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 6;
+        for (let d = -scale * 2.4; d < scale * 2.4; d += 22) {
+          ctx.beginPath();
+          ctx.moveTo(cx + d - scale, cy + scale * 1.6);
+          ctx.lineTo(cx + d + scale, cy - scale * 1.6);
+          ctx.stroke();
+        }
+
+        // Specular top sheen
+        const sheen = ctx.createRadialGradient(cx - scale * 0.35, cy - scale * 0.4, 8, cx, cy, scale * 1.15);
+        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+        sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
+        sheen.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(cx - scale * 2.2, cy - scale * 2.2, scale * 4.4, scale * 4.4);
+
+        ctx.restore();
+      }
+
+      function findHintCutX(screenPoly, targetRatio) {
+        let minX = Infinity, maxX = -Infinity;
+        for (const p of screenPoly) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+        }
+        let lo = minX, hi = maxX;
+        const total = polygonArea(screenPoly);
+        for (let iter = 0; iter < 20; iter++) {
+          const mid = (lo + hi) / 2;
+          const res = splitPolygonByLine(screenPoly, { x: mid, y: -500 }, { x: mid, y: ch + 500 });
+          if (!res) break;
+          const leftCentroid = polygonCentroid(res.left);
+          const rightCentroid = polygonCentroid(res.right);
+          const leftSideArea = leftCentroid.x < rightCentroid.x ? res.areaL : res.areaR;
+          if (leftSideArea / total < targetRatio) lo = mid;
+          else hi = mid;
+        }
+        return (lo + hi) / 2;
+      }
+
+      function drawBalanceBeam() {
+        const beamW = Math.min(cw * 0.64, 360);
+        const cx = cw / 2;
+        const cy = ch - 52;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Subtle arc guide ticks behind the beam
+        ctx.strokeStyle = 'rgba(24, 27, 36, 0.10)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, beamW * 0.38, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Center balanced notch
+        ctx.strokeStyle = '#181B24';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -beamW * 0.38 - 6);
+        ctx.lineTo(0, -beamW * 0.38 + 4);
+        ctx.stroke();
+
+        // Fulcrum base shadow
+        ctx.fillStyle = 'rgba(24, 27, 36, 0.08)';
+        ctx.beginPath();
+        ctx.ellipse(0, 29, beamW * 0.25, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fulcrum triangle
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.lineTo(-15, 25);
+        ctx.lineTo(15, 25);
+        ctx.closePath();
+        ctx.fillStyle = '#181B24';
+        ctx.fill();
+        ctx.fillStyle = '#4B5563';
+        ctx.beginPath();
+        ctx.arc(0, 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating beam
+        ctx.rotate(beamAngle);
+        const isBalanced = state === 'sliced' && Math.abs(beamAngle) < 0.045 && passedLevel;
+
+        if (isBalanced) {
+          ctx.shadowColor = lastErrorPct <= 1.5 ? 'rgba(234, 179, 8, 0.65)' : 'rgba(20, 184, 166, 0.65)';
+          ctx.shadowBlur = 16;
+        }
+
+        ctx.strokeStyle = state === 'sliced'
+          ? (passedLevel ? (lastErrorPct <= 1.5 ? '#EAB308' : '#14B8A6') : '#DC2626')
+          : '#181B24';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-beamW / 2, 0);
+        ctx.lineTo(beamW / 2, 0);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // End weighted orbs
+        const dotL = state === 'sliced' && sliceResult ? 12 + (sliceResult.areaL / sliceResult.total) * 16 : 14;
+        const dotR = state === 'sliced' && sliceResult ? 12 + (sliceResult.areaR / sliceResult.total) * 16 : 14;
+
+        // Left orb
+        ctx.fillStyle = '#252B36';
+        ctx.strokeStyle = '#181B24';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(-beamW / 2, -dotL * 0.5 - 4, dotL * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.arc(-beamW / 2 - dotL * 0.16, -dotL * 0.66 - 4, dotL * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Right orb
+        ctx.fillStyle = currentLevel.theme.main;
+        ctx.strokeStyle = '#181B24';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(beamW / 2, -dotR * 0.5 - 4, dotR * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.arc(beamW / 2 - dotR * 0.16, -dotR * 0.66 - 4, dotR * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // ===== Render Loop =====
+      function render() {
+        ctx.clearRect(0, 0, cw, ch);
+        drawBackdrop();
+
+        ctx.save();
+        if (shakeTime > 0) {
+          const mag = shakeTime * 24;
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+        }
+
+        const bob = state === 'playing' ? Math.sin(elapsed * 2.1) * 4.5 : 0;
+        const screenPoly = worldPolyToScreen(currentLevel.poly, bob);
+
+        if (state !== 'sliced' || !sliceResult) {
+          // Ground contact shadow beneath floating shape
+          const { cx, cy, scale } = getShapeTransform(0);
+          ctx.fillStyle = 'rgba(24, 27, 36, 0.085)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + scale * 1.02, scale * (0.68 - bob * 0.01), 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Soft ambient drop shadow
+          ctx.save();
+          ctx.translate(0, 11);
+          tracePoly(screenPoly);
+          ctx.fillStyle = 'rgba(24, 27, 36, 0.10)';
+          ctx.fill();
+          ctx.restore();
+
+          // Rich gem polygon fill & texture
+          drawGemStripes(screenPoly, currentLevel.theme);
+
+          // Crisp architectural outline
+          tracePoly(screenPoly);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#181B24';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          // Optional Ratio Guide Hint
+          if (hintActive && state === 'playing') {
+            const hx = findHintCutX(screenPoly, currentLevel.targetRatio);
+            ctx.save();
+            ctx.setLineDash([7, 7]);
+            ctx.strokeStyle = 'rgba(79, 70, 229, 0.9)';
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.moveTo(hx, cy - scale * 1.25);
+            ctx.lineTo(hx, cy + scale * 1.25);
+            ctx.stroke();
+            ctx.fillStyle = '#4F46E5';
+            ctx.font = '800 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('TARGET GUIDE', hx, cy - scale * 1.32);
+            ctx.restore();
+          }
+
+          // Live intersection preview markers while dragging
+          if (dragging && dragStart && dragEnd) {
+            const preview = splitPolygonByLine(screenPoly, dragStart, dragEnd);
+            if (preview && preview.hits.length >= 2) {
+              for (const h of preview.hits) {
+                ctx.save();
+                ctx.translate(h.x, h.y);
+                ctx.rotate(Math.PI / 4);
+                ctx.fillStyle = '#FDE047';
+                ctx.strokeStyle = '#181B24';
+                ctx.lineWidth = 2.2;
+                ctx.fillRect(-5.5, -5.5, 11, 11);
+                ctx.strokeRect(-5.5, -5.5, 11, 11);
+                ctx.restore();
+              }
+            }
+          }
+        } else {
+          // Separated sliced pieces with springy pop
+          const ease = easeOutBack(Math.min(1, sliceAnim));
+          const sep = 22 * ease;
+
+          const h0 = sliceResult.hits[0];
+          const h1 = sliceResult.hits[1];
+          const ldx = h1.x - h0.x;
+          const ldy = h1.y - h0.y;
+          const llen = Math.hypot(ldx, ldy) || 1;
+          const nx = -ldy / llen;
+          const ny = ldx / llen;
+
+          const leftTheme = { main: '#334155', light: '#475569', dark: '#1E293B' };
+          const pieces = [
+            { poly: sliceResult.left,  area: sliceResult.areaL, sign: 1,  theme: leftTheme },
+            { poly: sliceResult.right, area: sliceResult.areaR, sign: -1, theme: currentLevel.theme }
+          ];
+
+          for (const piece of pieces) {
+            const c = polygonCentroid(piece.poly);
+            const offX = nx * sep * piece.sign;
+            const offY = ny * sep * piece.sign;
+            const shifted = piece.poly.map(p => ({ x: p.x + offX, y: p.y + offY }));
+
+            ctx.save();
+            ctx.translate(0, 9);
+            tracePoly(shifted);
+            ctx.fillStyle = 'rgba(24, 27, 36, 0.12)';
+            ctx.fill();
+            ctx.restore();
+
+            drawGemStripes(shifted, piece.theme);
+            tracePoly(shifted);
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#181B24';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // Percentage badge at centroid
+            const pct = ((piece.area / sliceResult.total) * 100).toFixed(1) + '%';
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, sliceAnim * 1.4);
+            ctx.fillStyle = 'rgba(24, 27, 36, 0.72)';
+            const tw = ctx.measureText(pct).width + 26;
+            ctx.beginPath();
+            ctx.roundRect(c.x + offX - tw / 2, c.y + offY - 15, tw, 30, 999);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '800 15px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(pct, c.x + offX, c.y + offY + 0.5);
+            ctx.restore();
+          }
+
+          // Slash flash beam
+          if (slashFlash > 0) {
+            ctx.save();
+            ctx.globalAlpha = slashFlash;
+            const ext = 55;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.shadowColor = '#FDE047';
+            ctx.shadowBlur = 18;
+            ctx.lineWidth = 8 * slashFlash;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(h0.x - (ldx / llen) * ext, h0.y - (ldy / llen) * ext);
+            ctx.lineTo(h1.x + (ldx / llen) * ext, h1.y + (ldy / llen) * ext);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Shockwaves
+        for (const sw of shockwaves) {
+          const p = 1 - sw.life / sw.maxLife;
+          ctx.save();
+          ctx.globalAlpha = (1 - p) * 0.7;
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = 4 * (1 - p);
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.r + (sw.maxR - sw.r) * p, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Luminous blade ribbon trail
+        if (bladeTrail.length > 1) {
+          for (let i = 1; i < bladeTrail.length; i++) {
+            const a = bladeTrail[i - 1];
+            const b = bladeTrail[i];
+            const t = i / bladeTrail.length;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, (b.life / 0.26) * t);
+            ctx.strokeStyle = '#FDE047';
+            ctx.lineWidth = 8 * t;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Active slice guide line
+        if (dragging && dragStart && dragEnd) {
+          ctx.save();
+          ctx.strokeStyle = '#181B24';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([7, 6]);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x, dragStart.y);
+          ctx.lineTo(dragEnd.x, dragEnd.y);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#FF4F5E';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(dragStart.x, dragStart.y, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(dragEnd.x, dragEnd.y, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Balance beam
+        drawBalanceBeam();
+
+        // Confetti / Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          if (p.shape === 'circle') {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.shape === 'tri') {
+            ctx.beginPath();
+            ctx.moveTo(0, -p.size / 1.6);
+            ctx.lineTo(p.size / 1.6, p.size / 1.8);
+            ctx.lineTo(-p.size / 1.6, p.size / 1.8);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+          }
+          ctx.restore();
+        }
+
+        // Floating Score Popups
+        for (const pop of popups) {
+          const alpha = Math.min(1, pop.life / 0.35);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, alpha);
+          ctx.translate(pop.x, pop.y);
+          ctx.scale(pop.scale, pop.scale);
+          ctx.font = '900 22px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.strokeText(pop.text, 0, 0);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, 0, 0);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function tick(now) {
+        if (!lastFrameTime) lastFrameTime = now;
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        elapsed += dt;
+
+        if (spawnPop < 1) {
+          spawnPop = Math.min(1, spawnPop + dt * 3.1);
+        }
+
+        if (state === 'sliced' && sliceAnim < 1) {
+          sliceAnim = Math.min(1, sliceAnim + dt * 3.4);
+        }
+
+        if (slashFlash > 0) {
+          slashFlash = Math.max(0, slashFlash - dt * 3.8);
+        }
+
+        beamAngle += (beamTargetAngle - beamAngle) * Math.min(1, dt * 8.5);
+
+        if (shakeTime > 0) {
+          shakeTime = Math.max(0, shakeTime - dt);
+        }
+
+        for (let i = bladeTrail.length - 1; i >= 0; i--) {
+          bladeTrail[i].life -= dt;
+          if (bladeTrail[i].life <= 0) bladeTrail.splice(i, 1);
+        }
+
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          shockwaves[i].life -= dt;
+          if (shockwaves[i].life <= 0) shockwaves.splice(i, 1);
+        }
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+          popups[i].y -= 42 * dt;
+          popups[i].life -= dt;
+          if (popups[i].life <= 0) popups.splice(i, 1);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.98;
+          p.vy += 490 * dt;
+          p.rot += p.vrot * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        render();
+        rafId = requestAnimationFrame(tick);
+      }
+
+      // ===== Init =====
+      initBgOrbs();
+      window.addEventListener('resize', resize);
+      window.addEventListener('load', () => {
+        resize();
+        PokiAdapter.init();
+        PokiAdapter.loadingFinished();
+        updateHUD();
+        updateFooter();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(tick);
+      });
+    })();
+  </script>
+</body>
+</html>
